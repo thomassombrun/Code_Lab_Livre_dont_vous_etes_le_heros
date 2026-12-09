@@ -1,5 +1,6 @@
 extends Control
 
+@onready var fond = $Fond
 @onready var statut = $VBoxContainer/Statut
 @onready var texte = $VBoxContainer/Texte
 @onready var boite_choix = $VBoxContainer/Choix
@@ -40,6 +41,31 @@ const TONS = {
 	"Horreur": "angoissant et oppressant, avec bruits étranges, ombres et présences inquiétantes",
 }
 
+# Style visuel de chaque univers (couleurs en hexadécimal + polices installées sur Windows).
+# "Menu" est le style neutre des menus.
+const STYLES = {
+	"Menu": {
+		"fond": "1a1a24", "carte": "24243a", "texte": "e8e6e3", "accent": "8f8fd6",
+		"bouton": "2e2e4a", "bouton_survol": "3d3d63", "texte_bouton": "e8e6e3",
+		"polices": ["Segoe UI", "Arial"],
+	},
+	"Médiéval": {
+		"fond": "2b1d12", "carte": "f1e3c4", "texte": "3b2a1a", "accent": "c9a227",
+		"bouton": "5a3e22", "bouton_survol": "7a5530", "texte_bouton": "f6ead0",
+		"polices": ["Georgia", "Palatino Linotype", "Times New Roman"],
+	},
+	"Cyberpunk": {
+		"fond": "07070f", "carte": "10102a", "texte": "7df9ff", "accent": "ff2fd6",
+		"bouton": "1a1036", "bouton_survol": "2c1a5c", "texte_bouton": "ff8ef0",
+		"polices": ["Consolas", "Courier New"],
+	},
+	"Horreur": {
+		"fond": "050505", "carte": "120c0c", "texte": "c9bfb5", "accent": "8b1414",
+		"bouton": "1c0b0b", "bouton_survol": "3a1010", "texte_bouton": "d9cfc5",
+		"polices": ["Garamond", "Georgia", "Times New Roman"],
+	},
+}
+
 var message_des = ""
 var animation_texte: Tween
 var histoire = {}
@@ -63,6 +89,7 @@ func _ready():
 	demander_ia("Bonjour")
 
 func afficher_menu():
+	appliquer_style("Menu")
 	statut.text = ""
 	texte.text = "Choisis ton mode de jeu :"
 	animer_texte()
@@ -91,8 +118,9 @@ func afficher_themes_infini():
 		ajouter_bouton(nom, lancer_infini.bind(nom))
 	ajouter_bouton("⬅ Retour", afficher_menu)
 
-func lancer_infini(theme):
-	theme_infini = theme
+func lancer_infini(nom_theme):
+	appliquer_style(nom_theme)
+	theme_infini = nom_theme
 	compteur_infini = 0
 	histoire = {}
 	texte.text = "L'IA prépare ton aventure..."
@@ -105,6 +133,7 @@ func lancer_theme(chemin):
 	if histoire.is_empty():
 		texte.text = "Erreur : impossible de charger " + chemin
 		return
+	appliquer_style(THEMES.find_key(chemin))
 	verifier_histoire()
 	generer_carte()
 	nouvelle_partie()
@@ -234,8 +263,10 @@ func charger_partie():
 	compteur_infini = int(donnees.get("compteur", 0))
 	if theme_infini != "":
 		histoire = donnees["histoire"]
+		appliquer_style(theme_infini)
 	else:
 		histoire = charger_histoire(chemin_histoire)
+		appliquer_style(THEMES.find_key(chemin_histoire))
 	pv = int(donnees["pv"])
 	inventaire = donnees["inventaire"]
 	passage = donnees["passage"]
@@ -315,3 +346,52 @@ func construire_consigne():
 	consigne += "Propose ensuite 2 choix courts pour le joueur, en rapport direct avec ce texte. "
 	consigne += 'Réponds uniquement avec ce JSON : {"texte": "...", "choix": ["choix 1", "choix 2"]}'
 	return consigne
+
+# Crée un Thème Godot à partir des couleurs de STYLES et l'applique à toute la scène.
+# Le thème est hérité par tous les enfants, même les boutons créés plus tard.
+func appliquer_style(nom):
+	if not STYLES.has(nom):
+		nom = "Menu"
+	var s = STYLES[nom]
+	var t = Theme.new()
+
+	# Police et taille du texte
+	var police = SystemFont.new()
+	police.font_names = s["polices"]
+	t.default_font = police
+	t.default_font_size = 20
+
+	# Fond de l'écran
+	fond.color = Color(s["fond"])
+
+	# Texte de l'histoire : une "carte" avec bordure et marges intérieures
+	t.set_color("font_color", "Label", Color(s["texte"]))
+	t.set_stylebox("normal", "Label", creer_boite(s["carte"], s["accent"], 24))
+
+	# Boutons : normal, survolé, appuyé
+	t.set_stylebox("normal", "Button", creer_boite(s["bouton"], s["accent"], 10))
+	t.set_stylebox("hover", "Button", creer_boite(s["bouton_survol"], s["accent"], 10))
+	t.set_stylebox("pressed", "Button", creer_boite(s["accent"], s["accent"], 10))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	for etat in ["font_color", "font_hover_color", "font_focus_color"]:
+		t.set_color(etat, "Button", Color(s["texte_bouton"]))
+	t.set_color("font_pressed_color", "Button", Color(s["fond"]))
+
+	# Espace entre les éléments
+	t.set_constant("separation", "VBoxContainer", 12)
+
+	theme = t
+
+	# La ligne de statut (PV, inventaire) reste sans cadre, couleur d'accent
+	statut.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	statut.add_theme_color_override("font_color", Color(s["accent"]))
+
+# Fabrique un rectangle aux coins arrondis (StyleBoxFlat).
+func creer_boite(couleur, bordure, marge):
+	var boite = StyleBoxFlat.new()
+	boite.bg_color = Color(couleur)
+	boite.border_color = Color(bordure)
+	boite.set_border_width_all(2)
+	boite.set_corner_radius_all(8)
+	boite.set_content_margin_all(marge)
+	return boite
