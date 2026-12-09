@@ -13,6 +13,7 @@ const THEMES = {
 const VITESSE_TEXTE = 40
 const DEPART = "debut"
 const PV_MAX = 10
+const SAUVEGARDE = "user://sauvegarde.json"
 
 var message_des = ""
 var animation_texte: Tween
@@ -20,6 +21,7 @@ var histoire = {}
 var passage = DEPART
 var pv = PV_MAX
 var inventaire = []
+var chemin_histoire = ""
 
 func animer_texte():
 	if animation_texte:
@@ -40,9 +42,12 @@ func afficher_menu():
 		bouton.queue_free()
 	for nom in THEMES:
 		ajouter_bouton(nom, lancer_theme.bind(THEMES[nom]))
+	if FileAccess.file_exists(SAUVEGARDE):
+		ajouter_bouton("Continuer la partie", charger_partie)
 
 func lancer_theme(chemin):
 	histoire = charger_histoire(chemin)
+	chemin_histoire = chemin
 	if histoire.is_empty():
 		texte.text = "Erreur : impossible de charger " + chemin
 		return
@@ -83,6 +88,7 @@ func aller_a(suite):
 	passage = suite
 	appliquer_effets(histoire[passage])
 	afficher()
+	sauvegarder()
 
 func appliquer_effets(p):
 	if p.has("pv"):
@@ -137,4 +143,27 @@ func lancer_combat(combat):
 		aller_a(combat["victoire"])
 	else:
 		aller_a(combat["defaite"])
+
+func sauvegarder():
+	if pv <= 0 or histoire[passage]["choix"].is_empty():
+		DirAccess.remove_absolute(SAUVEGARDE)
+		return
+	var donnees = {
+		"chemin": chemin_histoire,
+		"passage": passage,
+		"pv": pv,
+		"inventaire": inventaire,
+	}
+	var fichier = FileAccess.open(SAUVEGARDE, FileAccess.WRITE)
+	fichier.store_string(JSON.stringify(donnees))
 	
+func charger_partie():
+	var donnees = charger_histoire(SAUVEGARDE)
+	if donnees.is_empty():
+		return
+	chemin_histoire = donnees["chemin"]
+	histoire = charger_histoire(chemin_histoire)
+	pv = int(donnees["pv"])
+	inventaire = donnees["inventaire"]
+	passage = donnees["passage"]
+	afficher()
