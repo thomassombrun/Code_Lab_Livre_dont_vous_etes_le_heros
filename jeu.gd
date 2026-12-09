@@ -14,6 +14,26 @@ const VITESSE_TEXTE = 40
 const DEPART = "debut"
 const PV_MAX = 10
 const SAUVEGARDE = "user://sauvegarde.json"
+const LIEUX = {
+	"Médiéval": [
+		"Tu entres dans une caverne humide.",
+		"Tu arrives devant un château en ruine.",
+		"Tu traverses un village abandonné.",
+		"Tu découvres une clairière silencieuse.",
+	],
+	"Cyberpunk": [
+		"Tu entres dans une ruelle éclairée de néons.",
+		"Tu arrives dans un hangar plein de drones éteints.",
+		"Tu traverses un marché noir bondé.",
+		"Tu découvres un serveur abandonné qui clignote encore.",
+	],
+	"Horreur": [
+		"Tu entres dans une cave qui sent la terre mouillée.",
+		"Tu arrives dans un couloir d'hôpital désert.",
+		"Tu traverses un cimetière couvert de brume.",
+		"Tu découvres une chambre d'enfant aux jouets cassés.",
+	],
+}
 
 var message_des = ""
 var animation_texte: Tween
@@ -22,6 +42,8 @@ var passage = DEPART
 var pv = PV_MAX
 var inventaire = []
 var chemin_histoire = ""
+var theme_infini = ""
+var compteur_infini = 0
 
 func animer_texte():
 	if animation_texte:
@@ -36,18 +58,43 @@ func _ready():
 
 func afficher_menu():
 	statut.text = ""
-	texte.text = "Choisis ton aventure :"
+	texte.text = "Choisis ton mode de jeu :"
+	animer_texte()
+	for bouton in boite_choix.get_children():
+		bouton.queue_free()
+	ajouter_bouton("📖 Mode histoire", afficher_histoires)
+	ajouter_bouton("♾️ Mode infini", afficher_themes_infini)
+	if FileAccess.file_exists(SAUVEGARDE):
+		ajouter_bouton("Continuer la partie", charger_partie)
+		
+func afficher_histoires():
+	texte.text = "Choisis ton histoire :"
 	animer_texte()
 	for bouton in boite_choix.get_children():
 		bouton.queue_free()
 	for nom in THEMES:
 		ajouter_bouton(nom, lancer_theme.bind(THEMES[nom]))
-	if FileAccess.file_exists(SAUVEGARDE):
-		ajouter_bouton("Continuer la partie", charger_partie)
+	ajouter_bouton("⬅ Retour", afficher_menu)
+	
+func afficher_themes_infini():
+	texte.text = "Mode infini : choisis ton univers :"
+	animer_texte()
+	for bouton in boite_choix.get_children():
+		bouton.queue_free()
+	for nom in THEMES:
+		ajouter_bouton(nom, lancer_infini.bind(nom))
+	ajouter_bouton("⬅ Retour", afficher_menu)
+
+func lancer_infini(theme):
+	theme_infini = theme
+	compteur_infini = 0
+	histoire = {}
+	nouvelle_partie()
 
 func lancer_theme(chemin):
 	histoire = charger_histoire(chemin)
 	chemin_histoire = chemin
+	theme_infini = ""
 	if histoire.is_empty():
 		texte.text = "Erreur : impossible de charger " + chemin
 		return
@@ -86,6 +133,8 @@ func nouvelle_partie():
 	aller_a(DEPART)
 
 func aller_a(suite):
+	if not histoire.has(suite):
+		histoire[suite] = generer_passage()
 	passage = suite
 	appliquer_effets(histoire[passage])
 	afficher()
@@ -154,6 +203,9 @@ func sauvegarder():
 		"passage": passage,
 		"pv": pv,
 		"inventaire": inventaire,
+		"theme_infini": theme_infini,
+		"compteur": compteur_infini,
+		"histoire": histoire,
 	}
 	var fichier = FileAccess.open(SAUVEGARDE, FileAccess.WRITE)
 	fichier.store_string(JSON.stringify(donnees))
@@ -163,7 +215,12 @@ func charger_partie():
 	if donnees.is_empty():
 		return
 	chemin_histoire = donnees["chemin"]
-	histoire = charger_histoire(chemin_histoire)
+	theme_infini = donnees.get("theme_infini", "")
+	compteur_infini = int(donnees.get("compteur", 0))
+	if theme_infini != "":
+		histoire = donnees["histoire"]
+	else:
+		histoire = charger_histoire(chemin_histoire)
 	pv = int(donnees["pv"])
 	inventaire = donnees["inventaire"]
 	passage = donnees["passage"]
@@ -179,3 +236,29 @@ func generer_carte():
 				carte += "  " + id + " -.->|victoire| " + c["combat"]["victoire"] + "\n"
 				carte += "  " + id + " -.->|défaite| " + c["combat"]["defaite"] + "\n"
 	print(carte)
+	
+func generer_passage():
+	var p = {}
+	p["texte"] = LIEUX[theme_infini].pick_random()
+	if randi_range(1, 10) <= 3:
+		var degats = randi_range(1, 3)
+		p["pv"] = -degats
+		p["texte"] += "\n\nUn danger te surprend : tu perds " + str(degats) + " PV."
+	
+	p["choix"] = []
+	for libelle in ["Aller à gauche", "Aller à droite"]:
+		p["choix"].append({"libelle": libelle, "suite": nouvel_id()})
+	if randi_range(1, 10) <= 3:
+		var defaite = nouvel_id()
+		histoire[defaite] = {
+			"texte": "Ton adversaire est trop fort. Tu t'enfuis, blessé.",
+			"pv": -3,
+			"choix": [{"libelle": "Reprendre la route", "suite": nouvel_id()}],
+		}
+		var combat = {"difficulte": randi_range(6, 9), "victoire": nouvel_id(), "defaite": defaite}
+		p["choix"].append({"libelle": "Affronter un ennemi", "combat": combat})
+	return p
+	
+func nouvel_id():
+	compteur_infini += 1
+	return "infini_" + str(compteur_infini)
