@@ -14,6 +14,7 @@ const VITESSE_TEXTE = 40
 const DEPART = "debut"
 const PV_MAX = 10
 
+var message_des = ""
 var animation_texte: Tween
 var histoire = {}
 var passage = DEPART
@@ -64,8 +65,14 @@ func verifier_histoire():
 		push_error("Passage de départ manquant : " + DEPART)
 	for id in histoire:
 		for c in histoire[id]["choix"]:
-			if not histoire.has(c["suite"]):
-				push_error("Lien cassé : '" + id + "' mène à '" + c["suite"] + "' qui n'existe pas")
+			var cibles = []
+			if c.has("combat"):
+				cibles = [c["combat"]["victoire"], c["combat"]["defaite"]]
+			else:
+				cibles = [c["suite"]]
+			for cible in cibles:
+				if not histoire.has(cible):
+					push_error("Lien cassé : '" + id + "' mène à '" + cible + "' qui n'existe pas")
 
 func nouvelle_partie():
 	pv = PV_MAX
@@ -106,11 +113,24 @@ func afficher():
 	for c in p["choix"]:
 		if c.has("condition") and not inventaire.has(c["condition"]):
 			continue
-		ajouter_bouton(c["libelle"], aller_a.bind(c["suite"]))
+		if c.has("combat"):
+			ajouter_bouton("🎲 " + c["libelle"], lancer_combat.bind(c["combat"]))
+		else:
+			ajouter_bouton(c["libelle"], aller_a.bind(c["suite"]))
 	
 func ajouter_bouton(libelle, action):
 	var bouton = Button.new()
 	bouton.text = libelle
 	bouton.pressed.connect(action)
 	boite_choix.add_child(bouton)
+	
+func lancer_combat(combat):
+	var de1 = randi_range(1, 6)
+	var de2 = randi_range(1, 6)
+	var total = de1 + de2
+	var besoin = int(combat["difficulte"])
+	if total >= besoin:
+		aller_a(combat["victoire"])
+	else:
+		aller_a(combat["defaite"])
 	
