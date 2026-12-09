@@ -94,6 +94,9 @@ func afficher():
 	var p = histoire[passage]
 	statut.text = "PV : " + str(pv) + " / " + str(PV_MAX) + "   Inventaire : " + str(inventaire)
 	texte.text = p["texte"]
+	if message_des != "":
+		texte.text = message_des + "\n\n" + texte.text
+	message_des = ""
 	animer_texte()
 	for bouton in boite_choix.get_children():
 		bouton.queue_free()
@@ -129,6 +132,7 @@ func lancer_combat(combat):
 	var de2 = randi_range(1, 6)
 	var total = de1 + de2
 	var besoin = int(combat["difficulte"])
+	message_des = "🎲 " + str(de1) + " + " + str(de2) + " = " + str(total) + " (il fallait " + str(besoin) + ")"
 	if total >= besoin:
 		aller_a(combat["victoire"])
 	else:
