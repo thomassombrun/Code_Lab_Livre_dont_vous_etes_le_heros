@@ -52,6 +52,7 @@ func lancer_theme(chemin):
 		texte.text = "Erreur : impossible de charger " + chemin
 		return
 	verifier_histoire()
+	generer_carte()
 	nouvelle_partie()
 
 func charger_histoire(chemin):
@@ -167,3 +168,14 @@ func charger_partie():
 	inventaire = donnees["inventaire"]
 	passage = donnees["passage"]
 	afficher()
+
+func generer_carte():
+	var carte = "graph TD\n"
+	for id in histoire:
+		for c in histoire[id]["choix"]:
+			if c.has("suite"):
+				carte += "  " + id + " --> " + c["suite"] + "\n"
+			elif c.has("combat"):
+				carte += "  " + id + " -.->|victoire| " + c["combat"]["victoire"] + "\n"
+				carte += "  " + id + " -.->|défaite| " + c["combat"]["defaite"] + "\n"
+	print(carte)
