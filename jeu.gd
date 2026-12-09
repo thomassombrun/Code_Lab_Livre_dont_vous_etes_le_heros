@@ -34,6 +34,11 @@ const LIEUX = {
 		"Tu découvres une chambre d'enfant aux jouets cassés.",
 	],
 }
+const TONS = {
+	"Médiéval": "épique et mystérieux, avec chevaliers, sorciers et créatures",
+	"Cyberpunk": "sombre et futuriste, avec néons, hackers, implants et mégacorporations",
+	"Horreur": "angoissant et oppressant, avec bruits étranges, ombres et présences inquiétantes",
+}
 
 var message_des = ""
 var animation_texte: Tween
@@ -55,6 +60,7 @@ func animer_texte():
 	
 func _ready():
 	afficher_menu()
+	demander_ia("Bonjour")
 
 func afficher_menu():
 	statut.text = ""
@@ -89,6 +95,7 @@ func lancer_infini(theme):
 	theme_infini = theme
 	compteur_infini = 0
 	histoire = {}
+	texte.text = "L'IA prépare ton aventure..."
 	nouvelle_partie()
 
 func lancer_theme(chemin):
@@ -134,7 +141,15 @@ func nouvelle_partie():
 
 func aller_a(suite):
 	if not histoire.has(suite):
-		histoire[suite] = generer_passage()
+		var ia = null
+		if theme_infini != "":
+			texte.text = "L'IA écrit la suite..."
+			for bouton in boite_choix.get_children():
+				bouton.queue_free()
+			var reponse = await demander_ia(construire_consigne())
+			if reponse != "":
+				ia = JSON.parse_string(reponse)
+		histoire[suite] = generer_passage(ia)
 	passage = suite
 	appliquer_effets(histoire[passage])
 	afficher()
@@ -237,16 +252,21 @@ func generer_carte():
 				carte += "  " + id + " -.->|défaite| " + c["combat"]["defaite"] + "\n"
 	print(carte)
 	
-func generer_passage():
+func generer_passage(ia = null):
 	var p = {}
-	p["texte"] = LIEUX[theme_infini].pick_random()
+	var libelles = ["Aller à gauche", "Aller à droite"]
+	if ia is Dictionary and ia.has("texte") and ia.has("choix") and ia["choix"] is Array and ia["choix"].size() >= 2:
+		p["texte"] = str(ia["texte"])
+		libelles = [str(ia["choix"][0]), str(ia["choix"][1])]
+	else:
+		p["texte"] = LIEUX[theme_infini].pick_random()
 	if randi_range(1, 10) <= 3:
 		var degats = randi_range(1, 3)
 		p["pv"] = -degats
 		p["texte"] += "\n\nUn danger te surprend : tu perds " + str(degats) + " PV."
 	
 	p["choix"] = []
-	for libelle in ["Aller à gauche", "Aller à droite"]:
+	for libelle in libelles:
 		p["choix"].append({"libelle": libelle, "suite": nouvel_id()})
 	if randi_range(1, 10) <= 3:
 		var defaite = nouvel_id()
@@ -262,3 +282,36 @@ func generer_passage():
 func nouvel_id():
 	compteur_infini += 1
 	return "infini_" + str(compteur_infini)
+
+func demander_ia(consigne):
+	var requete = HTTPRequest.new()
+	add_child(requete)
+	requete.timeout = 60
+	var corps = {
+		"model": "llama3.2:3b",
+		"prompt": consigne,
+		"stream": false,
+		"options": {"num_predict": 250},
+		"format": "json",
+		"keep_alive": "30m",
+	}
+	requete.request("http://localhost:11434/api/generate", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(corps))
+	var resultat = await requete.request_completed
+	requete.queue_free()
+	if resultat[0] != HTTPRequest.RESULT_SUCCESS or resultat[1] != 200:
+		return ""
+	var reponse = JSON.parse_string(resultat[3].get_string_from_utf8())
+	if reponse == null:
+		return ""
+	return reponse["response"]
+
+func construire_consigne():
+	var consigne = "Tu es le maître du jeu d'un livre dont vous êtes le héros. "
+	consigne += "Univers : " + theme_infini + ", ton " + TONS[theme_infini] + ". "
+	consigne += "Le joueur a " + str(pv) + " PV et porte : " + str(inventaire) + ". "
+	if histoire.has(passage):
+		consigne += "Passage précédent : " + histoire[passage]["texte"] + " "
+	consigne += "Écris la suite en français, à la deuxième personne, au présent, en 3 phrases maximum, avec des détails sensoriels. Termine sur une tension. "
+	consigne += "Propose ensuite 2 choix courts pour le joueur, en rapport direct avec ce texte. "
+	consigne += 'Réponds uniquement avec ce JSON : {"texte": "...", "choix": ["choix 1", "choix 2"]}'
+	return consigne
